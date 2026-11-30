@@ -1,5 +1,6 @@
-skit-learn
+sckit-learn
 Pandas
 matplotlib
 streamlit
 joblib
+mlflow
