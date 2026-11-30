@@ -113,7 +113,7 @@ person_survey = pd.DataFrame({
 
 if st.button(":blue[Predict]"):
     if gender is None or hand is None:
-        st.warning("please enter Gender or Hand.")
+        st.warning("Please choose your gender and dominant hand.")
     else:    
         st.write("Survey Data:")
         st.write(person_survey)
