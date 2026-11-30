@@ -1,158 +1,151 @@
-# Personality Type Classification (IPIP Big Five)
+# Personality Type Predictor
 
-Predicting a person's **personality type** (Moderate, Resilient, Overcontroller, Undercontroller) from their answers to a Big Five personality survey plus basic demographics. The project is built with a leak-free scikit-learn pipeline, stratified cross-validation and a baseline model.
+A supervised machine-learning project that predicts a person's **personality type**: **Moderate, Resilient, Overcontroller or Undercontroller**. The prediction comes from their answers to 19 Big Five (IPIP) survey questions plus age, gender and dominant hand. The workflow goes from raw data through EDA, a leak-free scikit-learn pipeline, model comparison with stratified cross-validation, and experiment tracking with MLflow, to a **Streamlit app** where anyone can fill in the questionnaire and get a prediction.
 
-> 📓 **View the notebook:** [nbviewer](https://nbviewer.org/github/esosaphilip/Personality_type_predictor_ml/blob/main/modeling.ipynb) · [Open in Colab](https://colab.research.google.com/github/esosaphilip/Personality_type_predictor_ml/blob/main/modeling.ipynb)
+> 📓 Notebooks: [EDA on nbviewer](https://nbviewer.org/github/esosaphilip/Personality_type_predictor_ml/blob/main/eda.ipynb) · [Modeling on nbviewer](https://nbviewer.org/github/esosaphilip/Personality_type_predictor_ml/blob/main/modeling.ipynb)
 
 ---
 
-## 1. The problem
-
-- **Task:** multiclass classification (4 classes)
-- **Input:** 19 survey answers (scale 1–5) + `age`, `gender`, `hand`
-- **Output:** one of the four personality types
-- **Metric:** **F1-macro**. Every class counts equally, so the small classes (Overcontroller, Undercontroller) can't be hidden behind the big one.
-
-## 2. The data
-
-A processed version of the **IPIP Big Five** dataset, prepared for the MSIT AI/ML Engineer bootcamp. It has 19,719 rows.
-
-| Group | Columns | Notes |
-|---|---|---|
-| Neuroticism (N) | N1–N10 | all 10 questions |
-| Extraversion (E) | E1, E3, E4, E5, E7, E9, E10 | 7 of 10 questions |
-| Conscientiousness (C) | C4 | only 1 question |
-| Agreeableness (A) | A4 | only 1 question |
-| Demographics | age, gender, hand | gender / hand have a few missing values |
-| **Target** | `target` | derived from OCEAN z-scores (see §6) |
-
-Answer scale: 1 = Disagree · 2 = Slightly disagree · 3 = Neutral · 4 = Slightly agree · 5 = Agree.
-
-The class balance is **mildly imbalanced**:
-
-| Moderate | Resilient | Overcontroller | Undercontroller |
-|---|---|---|---|
-| ~43 % | ~31 % | ~14 % | ~11 % |
-
-## 3. EDA: what I found and what I did
-
-| What I saw | What it means | What I did |
-|---|---|---|
-| `describe()` showed a min of **0** on answer columns | 0 is not on the 1–5 scale, so a question was skipped. This missing value is hidden as a number, and `isna()` can't see it. | Traced every 0 to **one single row** (a person who skipped many questions) and removed it, leaving **19,718 rows** |
-| `hand`: ~100 missing (~0.5 %) | small, random-looking gaps | `SimpleImputer(strategy="most_frequent")` (Right) |
-| `gender`: 24 missing | filling with "Female" would be a guess about who someone is | `SimpleImputer(strategy="constant", fill_value="unknown")` |
-| Target is 43 / 31 / 14 / 11 % | accuracy would flatter the big class | stratified split + stratified CV, F1-macro |
-
-All imputing, scaling and encoding happens **inside the pipeline**, fitted on the training data only, so nothing leaks from the test set. The raw data in `data/raw/` stays untouched. The cleaned copy is written by code to `data/processed/`.
-
-## 4. Approach
-
-1. **Train/test split:** stratified, with a fixed `random_state`. The test set is locked away until the end.
-2. **Preprocessing:** a `ColumnTransformer` with one numeric pipeline (imputer + scaler) and one categorical pipeline (imputer + one-hot encoder).
-3. **Models:** every model gets its own `clone(preprocessor)` in a `Pipeline`:
-   - `DummyClassifier(strategy="most_frequent")` as the **baseline**
-   - `LogisticRegression` (linear)
-   - `RandomForestClassifier` (tree ensemble)
-   - `KNeighborsClassifier` (distance-based)
-4. **Comparison:** `StratifiedKFold(n_splits=5, shuffle=True)` + `cross_val_score(scoring="f1_macro")`, with the same folds for every model.
-5. **Tuning:** `GridSearchCV` on the winner only.
-6. **Final check:** the test set.
-
-## 5. Results
-
-### Model comparison (5-fold CV, F1-macro)
-
-| Model | CV F1-macro |
-|---|---|
-| Dummy (always "Moderate") | 0.150 ± 0.000 |
-| KNN | 0.725 ± 0.005 |
-| Random Forest | 0.747 ± 0.008 |
-| **Logistic Regression** | **0.767 ± 0.008** |
-
-All three real models are about **5× better than the baseline**. Logistic Regression wins: its 0.02 lead over Random Forest is more than twice the spread, so it is not luck. It is also the fastest and the easiest to explain.
-
-### Tuning Logistic Regression
-
-| Step | CV F1-macro | Notes |
-|---|---|---|
-| Default (C = 1) | 0.767 ± 0.008 | |
-| GridSearchCV, C ∈ {0.01, 0.1, 1, 10, 100} | 0.767 | best C = 10, no real gain: the default was already good |
-| + `class_weight="balanced"` | **0.781 ± 0.010** | best C = ___ |
-
-`class_weight="balanced"` makes mistakes on the small classes cost more:
-
-| Class | Recall before | Recall after |
-|---|---|---|
-| Undercontroller | 0.29 | **0.68** |
-| Moderate | ___ | 0.72 |
-| Overcontroller | ~0.80 | ___ |
-| Resilient | 1.00 | 1.00 |
-
-The **trade-off** is that the model now calls fewer people "Moderate", but it catches more than twice as many Undercontrollers, and F1-macro goes up overall.
-
-**Test set F1-macro:** ___. It is close to the CV score, so the model generalises and doesn't overfit.
-
-## 6. Key finding: the target is a formula
-
-The perfect score for **Resilient** (precision = recall = 1.0) was a red flag, so I checked the codebook. The target was **not** labelled by a psychologist. It was **calculated from the same answers that are used as features**: the answers are turned into OCEAN trait z-scores, and then fixed rules are applied.
-
-| Type | Rule | Questions available | Result |
-|---|---|---|---|
-| Resilient | N < −0.5 | all 10 N | **perfect**: the model rebuilds the N score exactly |
-| Overcontroller | E < −0.5 and N > 0.5 | 10 N, 7 of 10 E | good (~0.8): it missing some Question from E therefore it could not be perfect. |
-| Undercontroller | C < −0.2 and A < −0.2 | 1 C, 1 A | **weakest**: most of the rule's inputs are missing |
-| Moderate | default | — | everything else |
-| ~~Reserved~~ | E < −0.5 and N < −0.5 | — | removed from the course dataset by the instructor |
-
-**What this means:** the model is mostly **learning the labelling rule back**, not discovering personality. This also explains why a **linear** model wins: a trait score is basically a weighted sum of answers, and a linear model is good at learning a threshold on a sum. The weak class is weak because of **missing information**, not because of a bad model. More C and A questions would fix it better than any tuning.
-
-## 7. Honest notes / limitations
-
-- I looked at the test set more than once (before and after `class_weight`). In a real project, I would decide using CV only and use the test set **once** at the end.
-- Because the target is derived from the features, these scores show how well the rule can be rebuilt, not how well a real-world personality assessment would work.
-- The dataset was course-prepared (one class removed), so the results are not comparable to the published Big Five research.
-
-## 8. Next steps
-
-- [ ] Look at the confusion matrix: which classes get mixed up?
-- [ ] Tune `C` and `class_weight` together in one grid
-- [ ] Check the logistic regression coefficients: do the N items carry the most weight, as the rule predicts?
-- [ ] Save the final pipeline with `joblib` and track the runs with MLflow
-
-## 9. Project structure
+## Project structure
 
 ```
-├── data/
-│   ├── raw/data.csv          # original, never modified (git-ignored)
-│   └── processed/            # written by the notebook (git-ignored)
-├── <NOTEBOOK>.ipynb          # EDA → pipeline → models → conclusion
-├── requirements.txt
-├── .gitignore                # .venv/, data/
-└── README.md
+Personality_type_predictor_ml/
+├── README.md              # this file: what the project is and how to reproduce it
+├── requirements.txt       # Python packages needed for the notebooks and the app
+├── .gitignore             # keeps MLflow files, the virtual environment and caches out of Git
+├── eda.ipynb              # explores data/data.csv, cleans it, saves data/data_processed.csv
+├── modeling.ipynb         # pipeline, model comparison, tuning, MLflow logging, saves pipeline.pkl
+├── pipeline.pkl           # the trained champion pipeline (preprocessing + model), used by app.py
+├── app.py                 # Streamlit app: questionnaire → predicted personality type
+└── data/
+    ├── data.csv           # raw questionnaire data (starting dataset)
+    ├── data_processed.csv # cleaned dataset produced by eda.ipynb
+    └── codebook.txt       # meaning of every column, the answer scale and how the target was built
 ```
 
-## 10. How to run
+Not in the repository (created on your machine when you run `modeling.ipynb`): `mlflow.db`, `mlruns/`, `mlartifacts/`.
+
+---
+
+## Setup
+
+Requires Python 3.12 (3.10+ should work).
 
 ```bash
-git clone https://github.com/<USER>/<REPO>.git
-cd <REPO>
+git clone https://github.com/esosaphilip/Personality_type_predictor_ml.git
+cd Personality_type_predictor_ml
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
-# put data.csv into data/raw/
-jupyter notebook
 ```
-
-**requirements.txt**
-```
-pandas
-numpy
-scikit-learn
-jupyter
-```
-
-## Tech stack
-Python · pandas · scikit-learn (Pipeline, ColumnTransformer, SimpleImputer, StratifiedKFold, cross_val_score, GridSearchCV)
 
 ---
-*Built by Eseosa Philip Edosomwan as part of the MSIT AI/ML Engineer bootcamp.*
+
+## How to reproduce
+
+Run everything **from the project root folder**, so the relative paths (`data/...`, `mlflow.db`, `pipeline.pkl`) work.
+
+1. **Run `eda.ipynb`** from top to bottom.
+   It reads `data/data.csv`, checks the data and saves the cleaned file **`data/data_processed.csv`**.
+2. **Run `modeling.ipynb`** from top to bottom.
+   It reads `data/data_processed.csv`, compares 4 models with 5-fold stratified cross-validation, tunes the champion with `GridSearchCV`, logs every run to MLflow (experiment **"Personality Prediction Experiment"**), and in the last cell saves the champion pipeline as **`pipeline.pkl`**.
+3. **Open the MLflow UI** to see the evidence:
+   ```bash
+   mlflow ui --backend-store-uri sqlite:///mlflow.db
+   ```
+   Open http://127.0.0.1:5000 (on macOS, if port 5000 is busy, add `--port 5001` and open http://127.0.0.1:5001).
+   - Run **"personality model comparison"**: 4 child runs (dummy, Random Forest, Logistic Regression, KNN). Sort by **`f1_macro_cv_mean`** to see the ranking.
+   - Run **"Logistic Regression Hyperparameter Tuning"**: the grid search over `C`, with the best parameters and the best CV score.
+4. **Champion selection (judgement step).** The champion is the model with the **highest mean cross-validated F1-macro** whose lead is larger than the spread (± std) between folds. In this project, that is **Logistic Regression** with `class_weight="balanced"`. `modeling.ipynb` saves exactly this model (`grid_lr.best_estimator_`) to `pipeline.pkl`.
+5. **Start the app:**
+   ```bash
+   streamlit run app.py
+   ```
+   Answer the 19 questions (1 = Disagree … 5 = Agree), enter age, gender and dominant hand, then click **Predict**.
+
+---
+
+## Data and EDA decisions
+
+The dataset is a course-prepared version of the IPIP Big Five data: 19,719 rows, 22 input columns plus the target. See `data/codebook.txt`.
+
+| Group | Columns |
+|---|---|
+| Neuroticism (N) | N1–N10 (all 10 questions) |
+| Extraversion (E) | E1, E3, E4, E5, E7, E9, E10 (7 of 10) |
+| Conscientiousness (C) | C4 (1 question) |
+| Agreeableness (A) | A4 (1 question) |
+| Demographics | age, gender, hand |
+| Target | `target` (4 personality types) |
+
+| What I saw | What it means | What I did |
+|---|---|---|
+| `describe()` showed a minimum of **0** in the answer columns | 0 is not on the 1–5 scale, so it marks a skipped question. This missing value is hidden as a number, and `isna()` can't see it | traced every 0 to **one single row** and removed it → **19,718 rows** in `data_processed.csv` |
+| `hand`: ~100 missing (~0.5 %) | small, random-looking gaps | `SimpleImputer(strategy="most_frequent")` inside the pipeline |
+| `gender`: 24 missing | filling with the most common value would guess who someone is | `SimpleImputer(strategy="constant", fill_value="missing")` inside the pipeline |
+| Target ≈ 43 % / 31 % / 14 % / 11 % | mildly imbalanced, so accuracy would flatter the biggest class | stratified split and stratified CV, metric **F1-macro** |
+| Answer columns stored as integers | integers can't hold missing values, which matters for the app | numeric columns converted to `float64` before training |
+
+All imputing, scaling and encoding happens **inside the pipeline**, fitted on the training data only. The same transformations are applied automatically in the app.
+
+---
+
+## Modeling
+
+- **Split:** 80 / 20, stratified, `random_state=42`. The test set is used only for the final check.
+- **Preprocessing:** a `ColumnTransformer` with
+  - numeric columns → `SimpleImputer(mean)` + `StandardScaler`
+  - `gender` → `SimpleImputer(constant)` + `OneHotEncoder(handle_unknown="ignore")`
+  - `hand` → `SimpleImputer(most_frequent)` + `OneHotEncoder(handle_unknown="ignore")`
+- **Candidates**, each in its own `Pipeline` with the same preprocessing:
+
+| Model | CV F1-macro (5-fold, mean ± std) |
+|---|---|
+| Dummy (always "Moderate"), baseline | 0.150 ± 0.000 |
+| K-Nearest Neighbors | 0.725 ± 0.005 |
+| Random Forest | 0.747 ± 0.008 |
+| **Logistic Regression (`class_weight="balanced"`)** | **0.781 ± 0.010** |
+
+- **Tuning:** `GridSearchCV` over `C ∈ {0.01, 0.1, 1, 10, 100}` for Logistic Regression (best parameters: see the MLflow run "Logistic Regression Hyperparameter Tuning").
+- **Why F1-macro:** every class counts equally, so the small classes (Overcontroller, Undercontroller) can't hide behind the large one.
+
+### Final test result (champion, used once on the held-out 20 %)
+
+**Test F1-macro: 0.78**, almost identical to the CV score (0.781), so the model generalises and doesn't overfit.
+
+| Class | Precision | Recall | F1 |
+|---|---|---|---|
+| Moderate | 0.90 | 0.72 | 0.80 |
+| Overcontroller | 0.71 | 0.86 | 0.78 |
+| Resilient | 1.00 | 1.00 | 1.00 |
+| Undercontroller | 0.45 | 0.68 | 0.55 |
+
+`class_weight="balanced"` raised Undercontroller recall from **0.29 to 0.68**. The price is lower Moderate recall and lower Undercontroller precision.
+
+---
+
+## Key finding: the target is a formula
+
+The codebook shows that the target was **calculated from the same answers used as features**: the answers become OCEAN trait z-scores, and then fixed rules assign the type. The model therefore mostly **learns the labelling rule back**:
+
+| Type | Rule | Questions available | Result |
+|---|---|---|---|
+| Resilient | N < −0.5 | all 10 N | perfect (1.00): the model can rebuild the N score |
+| Overcontroller | E < −0.5 and N > 0.5 | all N, 7 of 10 E | good: most, but not all, of the rule is visible |
+| Undercontroller | C < −0.2 and A < −0.2 | 1 C, 1 A | weakest: most of the rule's inputs are missing |
+| Moderate | default | — | everything else |
+
+This also explains why a **linear** model wins: a trait score is a weighted sum of answers, and logistic regression learns thresholds on such sums well.
+
+---
+
+## Limitations and next steps
+
+- The scores show how well the **labelling rule** can be rebuilt, not how well a real psychological assessment would work. The app is a learning project, **not a diagnostic tool**.
+- Undercontroller is limited by missing information (only one C and one A question). More C and A questions would help more than more tuning.
+- The test set was looked at more than once during development. In a production project, the decision would be made on CV only, with one final test.
+- Next steps: tune `C` and `class_weight` together; inspect the logistic regression coefficients; add input validation in the app; deploy to Streamlit Community Cloud.
+
+---
+
+*Eseosa Philip Edosomwan, MSIT AI/ML Engineer program, Advanced 1 (Machine Learning)*
