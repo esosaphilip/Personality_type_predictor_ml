@@ -15,7 +15,11 @@ st.write("Welcome to the Personality Test App! This app will help you determine 
 
 st.divider(width="stretch")
 
-st.write("1=Disagree"), st.write("2=Slightly Disagree"), st.write("3=Neutral"), st.write("4=Slightly Agree"), st.write("5=Agree")
+st.write("1=Disagree")
+st.write("2=Slightly Disagree")
+st.write("3=Neutral")
+st.write("4=Slightly Agree")
+st.write("5=Agree")
 
 st.divider(width="stretch")
 
@@ -106,10 +110,11 @@ person_survey = pd.DataFrame({
 
 })
 
-st.write("Survey Data:")
-st.write(person_survey)
-st.write(model.predict(person_survey))
 
+if st.button(":blue[Predict]"):
+    st.write("Survey Data:")
+    st.write(person_survey)
+    st.write(model.predict(person_survey))
 
 
 
