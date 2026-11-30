@@ -75,7 +75,7 @@ gender = st.radio(
 hand = st.radio(
 
                 "what is your dominant Hand",
-                ["Right", "left", "Both"],
+                ["Right", "Left", "Both"],
                 index=None
 
 )
@@ -112,9 +112,12 @@ person_survey = pd.DataFrame({
 
 
 if st.button(":blue[Predict]"):
-    st.write("Survey Data:")
-    st.write(person_survey)
-    st.write(model.predict(person_survey))
+    if gender is None or hand is None:
+        st.warning("please enter Gender or Hand.")
+    else:    
+        st.write("Survey Data:")
+        st.write(person_survey)
+        st.write(model.predict(person_survey))
 
 
 
