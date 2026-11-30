@@ -98,8 +98,8 @@ All imputing, scaling and encoding happens **inside the pipeline**, fitted on th
   - `gender` → `SimpleImputer(constant)` + `OneHotEncoder(handle_unknown="ignore")`
   - `hand` → `SimpleImputer(most_frequent)` + `OneHotEncoder(handle_unknown="ignore")`
 - **Candidates**, each in its own `Pipeline` with the same preprocessing:
+
 | Model | CV F1-macro (5-fold, mean ± std) |
-|---|---|
 | Dummy (always "Moderate"), baseline | 0.150 ± 0.000 |
 | K-Nearest Neighbors | 0.725 ± 0.005 |
 | Random Forest | 0.747 ± 0.008 |
