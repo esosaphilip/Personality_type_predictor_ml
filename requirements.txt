@@ -1,3 +1,5 @@
 skit-learn
 Pandas
 matplotlib
+streamlit
+joblib
