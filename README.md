@@ -143,7 +143,6 @@ This also explains why a **linear** model wins: a trait score is a weighted sum 
 
 - The scores show how well the **labelling rule** can be rebuilt, not how well a real psychological assessment would work. The app is a learning project, **not a diagnostic tool**.
 - Undercontroller is limited by missing information (only one C and one A question). More C and A questions would help more than more tuning.
-- The dataset contains people from age 14, while the app accepts ages from 16 upward.
 - The test set was looked at more than once during development. In a production project, the decision would be made on CV only, with one final test.
 - Next steps: tune `C` and `class_weight` together; inspect the logistic regression coefficients; add input validation in the app; deploy to Streamlit Community Cloud.
 
