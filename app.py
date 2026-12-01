@@ -60,7 +60,7 @@ c4 = st.slider("I make a mess of things.", min_value=1, max_value=5)
 st.write("you selected:", c4)
 a4 = st.slider("I sympathize with others' feelings.", min_value=1, max_value=5)
 st.write("you selected:", a4)
-age = st.number_input("Age", min_value=16, max_value=150)
+age = st.number_input("Age", min_value=12, max_value=150)
 
 st.write("Age:", age)
 
