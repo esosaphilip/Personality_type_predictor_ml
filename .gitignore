@@ -12,3 +12,6 @@ __pycache__/
 
 # OS junk
 .DS_Store
+
+# Raw screen recordings (converted to GIFs in images/)
+*.mov

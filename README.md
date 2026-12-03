@@ -1,8 +1,30 @@
 # Personality Type Predictor
 
+![Python 3.12](https://img.shields.io/badge/python-3.12-3776AB?logo=python&logoColor=white)
+![scikit-learn 1.9](https://img.shields.io/badge/scikit--learn-1.9-F7931E?logo=scikitlearn&logoColor=white)
+![MLflow 3.18](https://img.shields.io/badge/MLflow-3.18-0194E2?logo=mlflow&logoColor=white)
+![Streamlit 1.67](https://img.shields.io/badge/Streamlit-1.67-FF4B4B?logo=streamlit&logoColor=white)
+
+**A Streamlit app that predicts one of four personality types from 19 IPIP Big Five answers plus age, gender and dominant hand — built end-to-end with a leak-free scikit-learn pipeline and full MLflow experiment tracking.**
+
 A supervised machine-learning project that predicts a person's **personality type**: **Moderate, Resilient, Overcontroller or Undercontroller**. The prediction comes from their answers to 19 Big Five (IPIP) survey questions plus age, gender and dominant hand. The workflow goes from raw data through EDA, a leak-free scikit-learn pipeline, model comparison with stratified cross-validation, and experiment tracking with MLflow, to a **Streamlit app** where anyone can fill in the questionnaire and get a prediction.
 
-> 📓 Notebooks: [EDA on nbviewer](https://nbviewer.org/github/esosaphilip/Personality_type_predictor_ml/blob/main/eda.ipynb) · [Modeling on nbviewer](https://nbviewer.org/github/esosaphilip/Personality_type_predictor_ml/blob/main/modeling.ipynb)
+![App demo](images/demo_prediction.gif)
+
+> Notebooks: [EDA on nbviewer](https://nbviewer.org/github/esosaphilip/Personality_type_predictor_ml/blob/main/eda.ipynb) · [Modeling on nbviewer](https://nbviewer.org/github/esosaphilip/Personality_type_predictor_ml/blob/main/modeling.ipynb)
+
+---
+
+## Table of contents
+
+- [Project structure](#project-structure)
+- [Setup](#setup)
+- [How to reproduce](#how-to-reproduce)
+- [Data and EDA decisions](#data-and-eda-decisions)
+- [Modeling](#modeling)
+- [The app](#the-app)
+- [Key finding: the target is a formula](#key-finding-the-target-is-a-formula)
+- [Limitations and next steps](#limitations-and-next-steps)
 
 ---
 
@@ -17,6 +39,7 @@ Personality_type_predictor_ml/
 ├── modeling.ipynb         # pipeline, model comparison, tuning, MLflow logging, saves pipeline.pkl
 ├── pipeline.pkl           # the trained champion pipeline (preprocessing + model), used by app.py
 ├── app.py                 # Streamlit app: questionnaire → predicted personality type
+├── images/                # screenshots and animated demos used in this README
 └── data/
     ├── data.csv           # raw questionnaire data (starting dataset)
     ├── data_processed.csv # cleaned dataset produced by eda.ipynb
@@ -106,7 +129,16 @@ All imputing, scaling and encoding happens **inside the pipeline**, fitted on th
 | Random Forest | 0.747 ± 0.008 |
 | **Logistic Regression (`class_weight="balanced"`)** | **0.781 ± 0.010** |
 
+![MLflow model comparison](images/mlflow_comparison.png)
+
+*All runs tracked in MLflow, sorted by 5-fold CV F1-macro.*
+
 - **Tuning:** `GridSearchCV` over `C ∈ {0.01, 0.1, 1, 10, 100}` for Logistic Regression → **best `C` = 10, best CV F1-macro = 0.782** (MLflow run "Logistic Regression Hyperparameter Tuning").
+
+![MLflow hyperparameter search](images/mlflow_champion.png)
+
+*MLflow run for the tuning grid search: best CV F1-macro 0.782.*
+
 - **Why F1-macro:** every class counts equally, so the small classes (Overcontroller, Undercontroller) can't hide behind the large one.
 
 ### Final test result (champion, used once on the held-out 20 %)
@@ -121,6 +153,27 @@ All imputing, scaling and encoding happens **inside the pipeline**, fitted on th
 | Undercontroller | 0.45 | 0.68 | 0.54 |
 
 `class_weight="balanced"` raised Undercontroller recall from **0.29 to 0.68**. The price is lower Moderate recall and lower Undercontroller precision.
+
+---
+
+## The app
+
+The Streamlit app collects the 19 answers (1 = Disagree … 5 = Agree), age, gender and dominant hand, and returns the predicted personality type as a **single label** — it does not show class probabilities.
+
+<table>
+<tr>
+<td width="50%"><img src="images/app_prediction.png" alt="App after a prediction" width="100%"></td>
+<td width="50%"><img src="images/app_warning.png" alt="Warning when gender or hand is empty" width="100%"></td>
+</tr>
+<tr>
+<td>Fill in the questionnaire, choose gender and hand, click <b>Predict</b> → the predicted personality type is shown.</td>
+<td>Leave gender or dominant hand empty and click <b>Predict</b> → a warning appears instead of a prediction (input validation).</td>
+</tr>
+</table>
+
+The validation step, animated:
+
+![Warning when gender or hand is empty](images/demo_warning.gif)
 
 ---
 
@@ -144,7 +197,9 @@ This also explains why a **linear** model wins: a trait score is a weighted sum 
 - The scores show how well the **labelling rule** can be rebuilt, not how well a real psychological assessment would work. The app is a learning project, **not a diagnostic tool**.
 - Undercontroller is limited by missing information (only one C and one A question). More C and A questions would help more than more tuning.
 - The test set was looked at more than once during development. In a production project, the decision would be made on CV only, with one final test.
-- Next steps: tune `C` and `class_weight` together; inspect the logistic regression coefficients; add input validation in the app; deploy to Streamlit Community Cloud.
+- The app shows only the predicted label, not the model's **confidence**. A next step is to display `predict_proba`, so the user sees how certain the model is.
+- Data quality found after submission: **3 exact duplicate rows** and **27 "straight-lining" respondents** (the same answer to all 19 questions), about **0.1 %** of the data. The next version removes them during EDA and retrains.
+- Next steps: tune `C` and `class_weight` together; inspect the logistic regression coefficients; deploy to Streamlit Community Cloud.
 
 ---
 
